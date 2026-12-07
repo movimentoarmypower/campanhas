@@ -191,6 +191,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--r3);box-
 }
 .acao{text-decoration:none}
 
+.camp-topo{height:auto;aspect-ratio:2/1}
+.camp-topo img.capa{object-fit:cover}
+.cp-banner{display:block;width:100%;height:auto;border-radius:28px;margin-bottom:14px;box-shadow:0 10px 30px rgba(103,27,97,.18)}
+.cp-hero.cp-sem-logo{grid-template-columns:1fr}
+
 </style>
 </head>
 <body>
@@ -294,8 +299,8 @@ function cardCampanha(c) {
   var resp = c.projeto_resp_id ? parc(c.projeto_resp_id) : null, pars = vinc(c.id).map(function (v) { return parc(v.parceiro_id); }).filter(Boolean);
   var nomes = pars.filter(function (p) { return !resp || p.id !== resp.id; }).map(function (p) { return p.nome; });
   var topo = '<div class="camp-topo" style="background:linear-gradient(135deg,' + esc(c.cor1 || '#671B61') + ',' + esc(c.cor2 || '#CF7793') + ')">' +
-    (link(c.capa_url) && c.capa_url !== c.logo_url ? '<img class="capa" src="' + link(c.capa_url) + '" alt="" loading="lazy">' : '') +
-    (link(c.logo_url) ? '<img class="logo-c" src="' + link(c.logo_url) + '" alt="' + esc(c.nome) + '" loading="lazy">' : '<span class="nome-c">' + esc(c.nome) + '</span>') + seloStatus(c.status) + '</div>';
+    (link(c.capa_url) && (c.capa_url !== c.logo_url || /-capa\./.test(c.capa_url)) ? '<img class="capa" src="' + link(c.capa_url) + '" alt="' + esc(c.nome) + '" loading="lazy">' :
+      (link(c.logo_url) ? '<img class="logo-c" src="' + link(c.logo_url) + '" alt="' + esc(c.nome) + '" loading="lazy">' : '<span class="nome-c">' + esc(c.nome) + '</span>')) + seloStatus(c.status) + '</div>';
   return '<article class="camp-card">' + topo + '<div class="camp-corpo"><h3>' + esc(c.nome) + '</h3><p>' + esc(c.resumo || '') + '</p>' +
     (resp ? '<div class="camp-meta"><b>Responsável:</b> ' + esc(resp.nome) + (c.equipe_resp ? ' · ' + esc(c.equipe_resp) : '') + '</div>' : (c.equipe_resp ? '<div class="camp-meta"><b>Equipe:</b> ' + esc(c.equipe_resp) + '</div>' : '')) +
     (nomes.length ? '<div class="camp-meta"><b>Com:</b> ' + esc(nomes.join(', ')) + '</div>' : '') +
@@ -379,11 +384,12 @@ function telaCampanha(p) {
   var indRes = function (r) { var l = D.indicadores.filter(function (k) { return k.resultado_id === r.id; }); return l.length ? '<div class="num-g" style="margin-top:8px">' + l.map(function (k) { return '<div class="num"><div><b>' + Number(k.valor).toLocaleString('pt-BR') + '</b><span>' + esc(k.nome) + (k.unidade ? ' (' + esc(k.unidade) + ')' : '') + '</span></div></div>'; }).join('') + '</div>' : ''; };
   var materiais = arqs.filter(function (a) { return a.tipo !== 'Foto' && a.tipo !== 'Documento público'; }), docs = arqs.filter(function (a) { return a.tipo === 'Foto' || a.tipo === 'Documento público'; });
   var navs = [['sobre', 'Apresentação'], ['objetivos', 'Objetivos'], ['participar', 'Como participar'], ['agenda', 'Calendário'], ['noticias', 'Notícias'], ['resultados', 'Resultados'], ['creditos', 'Créditos e parceiros'], ['conversas', 'Conversas']];
-  $('app').innerHTML = '<section class="cp-hero" style="background:linear-gradient(125deg,' + esc(c.cor1 || '#671B61') + ',' + esc(c.cor2 || '#CF7793') + ')"><div>' + seloStatus(c.status) + (catNome(c.categoria_id) ? ' <span class="selo">' + esc(catNome(c.categoria_id)) + '</span>' : '') +
+  var banner = link(c.capa_url) && /-capa\./.test(c.capa_url);
+  $('app').innerHTML = (banner ? '<img class="cp-banner" src="' + link(c.capa_url) + '" alt="' + esc(c.nome) + '">' : '') + '<section class="cp-hero' + (banner ? ' cp-sem-logo' : '') + '" style="background:linear-gradient(125deg,' + esc(c.cor1 || '#671B61') + ',' + esc(c.cor2 || '#CF7793') + ')"><div>' + seloStatus(c.status) + (catNome(c.categoria_id) ? ' <span class="selo">' + esc(catNome(c.categoria_id)) + '</span>' : '') +
     '<h1 style="margin-top:10px">' + esc(c.nome) + '</h1>' + (c.subtitulo ? '<p style="font-size:18px;font-weight:700">' + esc(c.subtitulo) + '</p>' : '') + '<p>' + esc(c.resumo || '') + '</p>' +
     (resp ? '<p><b>Projeto responsável:</b> ' + esc(resp.nome) + (c.equipe_resp ? ' · <b>Equipe:</b> ' + esc(c.equipe_resp) : '') + '</p>' : '') + (c.inicio ? '<p style="font-size:13px">' + (c.fim ? 'De ' + fdata(c.inicio) + ' a ' + fdata(c.fim) : 'Desde ' + fdata(c.inicio)) + '</p>' : '') +
     '<div class="hero-bt"><a class="btn b-branco" style="background:#fff;color:var(--r5)" href="#participar/campanha/' + c.id + '">Quero participar ›</a><button class="btn b-lima" onclick="compartilhar(\'' + esc(c.nome).replace(/'/g, '') + '\',\'' + URL_PORTAL + '#campanha/' + esc(c.slug) + '\')">' + ic('compart') + 'Compartilhar</button></div></div>' +
-    '<div class="logo-box">' + (link(c.logo_url) ? '<img src="' + link(c.logo_url) + '" alt="' + esc(c.nome) + '">' : '<b style="font:900 28px Archivo;color:var(--r5)">' + esc(c.nome) + '</b>') + '</div></section>' +
+    (banner ? '' : '<div class="logo-box">' + (link(c.logo_url) ? '<img src="' + link(c.logo_url) + '" alt="' + esc(c.nome) + '">' : '<b style="font:900 28px Archivo;color:var(--r5)">' + esc(c.nome) + '</b>') + '</div>') + '</section>' +
     '<nav class="cp-nav">' + navs.map(function (n) { return '<a href="javascript:void(0)" onclick="document.getElementById(\'cp-' + n[0] + '\') && document.getElementById(\'cp-' + n[0] + '\').scrollIntoView({behavior:\'smooth\'})">' + n[1] + '</a>'; }).join('') + '</nav>' +
     sec('sobre', 'Apresentação', txt(c.apresentacao) + (c.publico ? '<h4 style="margin-top:12px">Público beneficiado</h4>' + txt(c.publico) : '') + (c.justificativa ? '<h4 style="margin-top:12px">Justificativa e contexto</h4>' + txt(c.justificativa) : '')) +
     sec('objetivos', 'Objetivos', lista(c.objetivos)) +
