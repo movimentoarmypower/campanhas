@@ -461,7 +461,7 @@ function apresAbrir(i) {
 }
 function logado() { return !!(U.sessao && U.perfil); }
 function avisoComunidade() {
-  return '<div class="card aviso-com" style="text-align:center"><div class="ic" style="margin:0 auto 8px">' + ic('conversa') + '</div><h3>Comunidade exclusiva para participantes cadastrados</h3><p>As conversas são um espaço seguro, visível só para quem tem cadastro no portal. Entre com seu e-mail (enviamos um código de 6 números) e complete seu perfil para ler e participar.</p>' +
+  return '<div class="card aviso-com" style="text-align:center"><div class="ic" style="margin:0 auto 8px">' + ic('conversa') + '</div><h3>Comunidade exclusiva para participantes cadastrados</h3><p>As conversas são um espaço seguro, visível só para quem tem cadastro no portal. Entre com seu e-mail (enviamos um código de acesso) e complete seu perfil para ler e participar.</p>' +
     '<a class="btn b-rosa" href="#entrar" onclick="sessionStorage.setItem(\'camp-volta\', location.hash.slice(1))">' + (U.sessao ? 'Completar meu cadastro' : 'Entrar ou fazer cadastro') + ' ›</a></div>';
 }
 function cardArquivo(a) {
@@ -598,12 +598,12 @@ var DOCS = {
 };
 function docTela(q) { modal(DOCS[q]); }
 
-/* ---------- Entrar (código de 6 números) ---------- */
+/* ---------- Entrar (código de acesso) ---------- */
 function telaEntrar() {
   if (U.sessao) { if (U.eq) return ir('equipe'); if (!U.perfil) return telaPerfil(true); return ir('minha-area'); }
-  $('app').innerHTML = '<section class="sec" style="max-width:480px;margin:30px auto"><div class="card"><h2>Entrar no Portal</h2><p>Para conversar na comunidade, apoiar publicações e acompanhar suas inscrições. <b>Equipes e voluntários das campanhas</b> também entram aqui, com o e-mail liberado, e vão direto para a Área da equipe. Sem senha: enviamos um código de 6 números para o seu e-mail.</p>' +
+  $('app').innerHTML = '<section class="sec" style="max-width:480px;margin:30px auto"><div class="card"><h2>Entrar no Portal</h2><p>Para conversar na comunidade, apoiar publicações e acompanhar suas inscrições. <b>Equipes e voluntários das campanhas</b> também entram aqui, com o e-mail liberado, e vão direto para a Área da equipe. Sem senha: enviamos um código de acesso para o seu e-mail.</p>' +
     '<form id="f-e1"><label>Seu e-mail<input type="email" name="email" required autocomplete="email"></label><button class="btn b-roxo" style="margin-top:12px" id="e1-ok">Receber código</button></form>' +
-    '<form id="f-e2" class="hide"><p id="e2-txt"></p><label>Código de 6 números<input name="cod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:24px;letter-spacing:8px;text-align:center"></label><button class="btn b-roxo" style="margin-top:12px" id="e2-ok">Entrar</button> <button type="button" class="btn b-linha b-pq" id="e2-volta">Usar outro e-mail</button></form><div id="e-res"></div></div></section>';
+    '<form id="f-e2" class="hide"><p id="e2-txt"></p><label>Código enviado para o seu e-mail<input name="cod" inputmode="numeric" maxlength="8" autocomplete="one-time-code" style="font-size:24px;letter-spacing:8px;text-align:center"></label><button class="btn b-roxo" style="margin-top:12px" id="e2-ok">Entrar</button> <button type="button" class="btn b-linha b-pq" id="e2-volta">Usar outro e-mail</button></form><div id="e-res"></div></div></section>';
   var email = '';
   $('f-e1').onsubmit = function (e) { e.preventDefault(); email = this.email.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg($('e-res'), 'erro', 'Informe um e-mail válido.');
     var b = $('e1-ok'); b.disabled = true; b.textContent = 'Enviando…';
@@ -611,7 +611,7 @@ function telaEntrar() {
       $('f-e1').classList.add('hide'); $('f-e2').classList.remove('hide'); $('e2-txt').textContent = 'Enviamos o código para ' + email + '. Confira também a caixa de spam.'; $('e-res').innerHTML = ''; $('f-e2').cod.focus(); })
       .catch(function () { b.disabled = false; b.textContent = 'Receber código'; msg($('e-res'), 'erro', 'Sem conexão no momento.'); }); };
   $('e2-volta').onclick = function () { $('f-e2').classList.add('hide'); $('f-e1').classList.remove('hide'); };
-  $('f-e2').onsubmit = function (e) { e.preventDefault(); var cod = this.cod.value.replace(/\D/g, ''); if (cod.length < 6) return msg($('e-res'), 'erro', 'Digite os 6 números.');
+  $('f-e2').onsubmit = function (e) { e.preventDefault(); var cod = this.cod.value.replace(/\D/g, ''); if (cod.length < 6) return msg($('e-res'), 'erro', 'Digite todos os números do código que chegou no seu e-mail.');
     var b = $('e2-ok'); b.disabled = true;
     sb.auth.verifyOtp({ email: email, token: cod, type: 'email' }).then(function (r) { b.disabled = false; if (r.error) return msg($('e-res'), 'erro', 'Código inválido ou vencido. Peça um novo.');
       U.sessao = r.data.session; carregarPerfil().then(function () { var volta = sessionStorage.getItem('camp-volta'); sessionStorage.removeItem('camp-volta'); if (U.eq) location.hash = (volta && volta.indexOf('equipe') === 0) ? volta : 'equipe'; else if (!U.perfil) telaPerfil(true); else location.hash = volta || 'minha-area'; desenharEntrar(); }); }); };
@@ -977,7 +977,7 @@ function eqModeracao() {
 function eqAcessos() {
   var rk = EQ.p.eu.rank, l = EQ.p.equipe, niveis = EQ_NIVEIS.filter(function (n) { return rk === 4 || n[2] < 3; }).slice().reverse();
   var nomeNivel = function (p) { var n = EQ_NIVEIS.filter(function (x) { return x[0] === p; })[0]; return n ? n[1] : p; };
-  $('eq-corpo').innerHTML = '<div class="duas"><form class="card" id="ac-f"><h3>Liberar acesso</h3><p class="nota">A pessoa entra no portal com este e-mail (código de 6 números) e passa a ver a Área da equipe.</p>' +
+  $('eq-corpo').innerHTML = '<div class="duas"><form class="card" id="ac-f"><h3>Liberar acesso</h3><p class="nota">A pessoa entra no portal com este e-mail (código de acesso) e passa a ver a Área da equipe.</p>' +
     '<label>E-mail *<input name="email" type="email" required></label><label>Nome<input name="nome" maxlength="80"></label><label>Nível<select name="perfil">' + niveis.map(function (n) { return '<option value="' + n[0] + '">' + n[1] + '</option>'; }).join('') + '</select></label>' +
     '<div class="nota" style="margin:6px 0">Campanhas' + (rk === 4 ? ' (nenhuma marcada = todas)' : ' *') + '</div><div class="chips">' + EQ.p.campanhas.map(function (c) { return '<label class="chip"><input type="checkbox" name="camp" value="' + c.id + '"> ' + esc(c.nome.split('|')[0]) + '</label>'; }).join('') + '</div>' +
     '<label class="ck"><input type="checkbox" name="ativo" checked> Acesso ativo</label><div id="ac-res"></div><button class="btn b-roxo">Salvar acesso</button></form>' +
