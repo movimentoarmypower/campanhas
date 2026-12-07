@@ -206,6 +206,16 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--r3);box-
 .credito-dev a{color:#F1A5AD;font-weight:800}
 @media(max-width:640px){.apres-g{grid-template-columns:1fr 1fr;gap:10px}}
 
+.eq-link{background:#B3CB97;color:#1F3311!important;border-radius:999px}
+.eq-topo{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.eq-abas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.eq-item{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--borda)}
+.eq-item:last-child{border-bottom:0}
+.eq-msg{white-space:pre-wrap;font-size:14px;margin:6px 0 0;color:var(--texto,#4a3a4f)}
+.eq-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.eq-filtros select,.eq-filtros input{flex:1;min-width:160px;margin:0}
+.eq-num{border:0;cursor:pointer;text-align:left;font:inherit}
+label.chip{display:inline-flex;align-items:center;gap:6px;margin:0}.chip input{width:auto;margin:0;display:inline-block}
+
 </style>
 </head>
 <body>
@@ -586,9 +596,9 @@ function telaEntrar() {
       U.sessao = r.data.session; carregarPerfil().then(function () { var volta = sessionStorage.getItem('camp-volta'); sessionStorage.removeItem('camp-volta'); if (!U.perfil) telaPerfil(true); else location.hash = volta || 'minha-area'; desenharEntrar(); }); }); };
 }
 function carregarPerfil() {
-  if (!U.sessao) { U.perfil = null; return Promise.resolve(); }
+  if (!U.sessao) { U.perfil = null; U.eq = null; if (window.desenharEquipeMenu) desenharEquipeMenu(); return Promise.resolve(); }
   return sb.from('camp_perfis').select('*').eq('user_id', U.sessao.user.id).maybeSingle().then(function (r) { U.perfil = r.data || null;
-    return sb.from('camp_notificacoes').select('id', { count: 'exact', head: true }).eq('lida', false).then(function (n) { U.notif = n.count || 0; desenharEntrar(); }); });
+    return sb.from('camp_notificacoes').select('id', { count: 'exact', head: true }).eq('lida', false).then(function (n) { U.notif = n.count || 0; desenharEntrar(); }).then(eqCarregar); });
 }
 function desenharEntrar() {
   var b = $('btn-entrar');
@@ -620,11 +630,11 @@ function telaPerfil(novo) {
 function telaMinhaArea(p) {
   if (!U.sessao) return ir('entrar');
   if (!U.perfil || (p && p[0] === 'dados')) return telaPerfil(!U.perfil);
-  $('app').innerHTML = '<section class="sec"><div class="titulo-sec"><h2>Olá, ' + esc(U.perfil.nome_publico) + '</h2><div><a class="btn b-linha b-pq" href="#minha-area/dados">Meus dados e notificações</a> <button class="btn b-linha b-pq" id="sair">Sair</button></div></div>' +
+  $('app').innerHTML = '<section class="sec"><div class="titulo-sec"><h2>Olá, ' + esc(U.perfil.nome_publico) + '</h2><div><a class="btn b-linha b-pq" href="#minha-area/dados">Meus dados e notificações</a> ' + (U.eq ? '<a class="btn b-roxo b-pq" href="#equipe">Área da equipe</a> ' : '') + ' <button class="btn b-linha b-pq" id="sair">Sair</button></div></div>' +
     '<div class="duas"><div class="card"><h3>' + ic('sino') + ' Notificações</h3><div id="ma-not"><p class="carregando">Carregando…</p></div></div><div class="card"><h3>' + ic('prancheta') + ' Minhas inscrições</h3><div id="ma-insc"><p class="carregando">Carregando…</p></div></div></div>' +
     '<div class="card" style="margin-top:14px"><h3>Campanhas que acompanho</h3><div class="grade">' + (U.perfil.campanhas || []).map(camp).filter(Boolean).map(cardCampanha).join('') + '</div>' + ((U.perfil.campanhas || []).length ? '' : '<p class="vazio">Escolha campanhas em "Meus dados".</p>') + '</div>' +
     '<div class="card" style="margin-top:14px"><h3>Minhas publicações</h3><div id="ma-posts"><p class="carregando">Carregando…</p></div></div></section>';
-  $('sair').onclick = function () { sb.auth.signOut().then(function () { U.sessao = null; U.perfil = null; U.notif = 0; desenharEntrar(); ir('inicio'); }); };
+  $('sair').onclick = function () { sb.auth.signOut().then(function () { U.sessao = null; U.perfil = null; U.notif = 0; U.eq = null; desenharEquipeMenu(); desenharEntrar(); ir('inicio'); }); };
   sb.from('camp_notificacoes').select('*').order('criado_em', { ascending: false }).limit(30).then(function (r) {
     var l = r.data || []; $('ma-not').innerHTML = l.length ? l.map(function (n) { return '<div style="padding:8px 0;border-bottom:1px solid var(--borda);' + (n.lida ? 'opacity:.6' : 'font-weight:700') + '">' + esc(n.texto) + '<br><small>' + quando(n.criado_em) + '</small>' + (n.link ? ' · <a href="' + esc(n.link) + '">ver</a>' : '') + '</div>'; }).join('') : '<p class="vazio">Nada por aqui.</p>';
     if (l.some(function (n) { return !n.lida; })) sb.from('camp_notificacoes').update({ lida: true }).eq('lida', false).then(function () { U.notif = 0; desenharEntrar(); });
@@ -757,6 +767,174 @@ conectar().then(function () {
   return sb.auth.getSession().then(function (s) { U.sessao = s.data.session; sb.auth.onAuthStateChange(function (_e, sess) { U.sessao = sess; }); return Promise.all([carregar(), carregarPerfil()]); });
 }).then(function () { desenharEntrar(); rota(); })
   .catch(function (e) { $('app').innerHTML = '<div class="card" style="max-width:560px;margin:40px auto;text-align:center"><h2>Portal de Campanhas MAP</h2><p>' + esc((e && e.message) || 'Não foi possível carregar agora.') + '</p><button class="btn b-roxo" onclick="localStorage.removeItem(\'campcfg\');location.reload()">Tentar de novo</button></div>'; });
+
+
+/* ===== Área da equipe (Gestão · Coordenadora · Equipe · Voluntário) — tudo validado no banco ===== */
+var EQ = { aba: 'resumo', p: null, dados: {}, filtro: { st: '', c: '', q: '' } };
+var EQ_ABAS = [['resumo', 'Resumo', 1], ['inscricoes', 'Inscrições', 2], ['calendario', 'Calendário', 1], ['oportunidades', 'Oportunidades', 1], ['avisos', 'Avisos', 1],
+  ['grupos', 'Grupos', 1], ['materiais', 'Materiais', 1], ['moderacao', 'Moderação', 2], ['acessos', 'Acessos', 3]];
+var EQ_NIVEIS = [['Gestão Geral MAP', 'Gestão', 4], ['Coordenação de Campanha', 'Coordenadora', 3], ['Equipe de Mobilização', 'Equipe · Mobilização', 2], ['Equipe de Comunicação', 'Equipe · Comunicação', 2],
+  ['Moderador da Comunidade', 'Equipe · Moderação', 2], ['Voluntário', 'Voluntário', 1]];
+var EQ_INSC_ST = ['Recebida', 'Em triagem', 'Encaminhada', 'Confirmada', 'Não seguiu', 'Encerrada'];
+var EQ_FORMS = {
+  camp_atividades: { tit: 'Atividade do calendário', campos: [['nome', 'Nome *', 't'], ['tipo', 'Tipo', ['Lançamento', 'Período de mobilização', 'Evento', 'Live', 'Palestra', 'Oficina', 'Mutirão', 'Ação presencial', 'Ação online', 'Encerramento']],
+    ['inicio', 'Início *', 'dt'], ['fim', 'Fim', 'dt'], ['modalidade', 'Modalidade', ['Online', 'Presencial', 'Híbrida']], ['local', 'Local', 't'], ['link', 'Link (https://)', 't'], ['responsavel', 'Responsável', 't'],
+    ['status', 'Situação', ['Prevista', 'Confirmada', 'Reagendada', 'Cancelada', 'Realizada']], ['descricao', 'Descrição', 'a'], ['publicada', 'Mostrar no portal', 'b']] },
+  camp_oportunidades: { tit: 'Oportunidade', campos: [['titulo', 'Título *', 't'], ['tipo', 'Tipo', ['Voluntariado', 'Apoio a eventos', 'Divulgação', 'Colaboração', 'Outra']], ['descricao', 'Descrição', 'a'],
+    ['vagas', 'Vagas', 'n'], ['prazo', 'Prazo', 'd'], ['local', 'Local', 't'], ['modalidade', 'Modalidade', 't'], ['status', 'Situação', ['Aberta', 'Encerrada']], ['publicada', 'Mostrar no portal', 'b']] },
+  camp_noticias: { tit: 'Aviso / notícia', campos: [['titulo', 'Título *', 't'], ['texto', 'Texto', 'a'], ['link', 'Link (https://)', 't'], ['imagem_url', 'Imagem (link https://)', 't'], ['fixada', 'Fixar no topo', 'b'], ['publicada', 'Publicar no portal', 'b']] },
+  camp_arquivos: { tit: 'Material', campos: [['tipo', 'Tipo', ['Arte para divulgação', 'Texto pronto', 'Material educativo', 'Logotipo', 'Foto', 'Documento público', 'Outro']], ['titulo', 'Título *', 't'],
+    ['url', 'Link do arquivo (https://)', 't'], ['texto', 'Texto pronto', 'a'], ['publicado', 'Mostrar no portal (desmarcado = só equipe)', 'b']] }
+};
+
+function eqCarregar() {
+  if (!U.sessao) { U.eq = null; return Promise.resolve(); }
+  return sb.rpc('camp_eq_eu').then(function (r) { U.eq = r.data || null; desenharEquipeMenu(); });
+}
+function desenharEquipeMenu() {
+  var m = $('menu'), a = $('menu-equipe');
+  if (U.eq && !a) { a = document.createElement('a'); a.id = 'menu-equipe'; a.href = '#equipe'; a.className = 'eq-link'; a.textContent = 'Área da equipe'; m.appendChild(a); }
+  if (!U.eq && a) a.remove();
+}
+function eqNomeCamp(id) { var c = (EQ.p && EQ.p.campanhas || []).filter(function (x) { return x.id === id; })[0]; return c ? c.nome.split('|')[0].trim() : ''; }
+function eqCamps(l) { return (l || []).map(eqNomeCamp).filter(Boolean).join(', ') || 'Geral'; }
+
+function telaEquipe(p) {
+  if (!U.sessao) { sessionStorage.setItem('camp-volta', 'equipe'); return ir('entrar'); }
+  if (!U.perfil) return telaPerfil(true);
+  if (p && p[0]) EQ.aba = p[0];
+  $('app').innerHTML = '<p class="carregando" style="text-align:center;margin:40px 0">Carregando a área da equipe…</p>';
+  Promise.all([sb.rpc('camp_eq_painel'), sb.from('camp_atividades').select('*').order('inicio', { ascending: false }).limit(300), sb.from('camp_oportunidades').select('*').order('criado_em', { ascending: false }),
+    sb.from('camp_noticias').select('*').order('criado_em', { ascending: false }).limit(200), sb.from('camp_arquivos').select('*').order('ordem', { ascending: true }), sb.from('camp_espacos').select('*').eq('somente_equipe', true).order('ordem')])
+  .then(function (v) {
+    EQ.p = v[0].data;
+    if (!EQ.p) { $('app').innerHTML = '<section class="sec" style="max-width:640px;margin:30px auto"><div class="card" style="text-align:center"><h2>Área da equipe</h2><p>Este espaço é das equipes e voluntários das campanhas. O seu e-mail ainda não tem acesso. Se você faz parte de uma equipe, peça a liberação à coordenação da sua campanha.</p><a class="btn b-linha" href="#minha-area">Voltar para Minha área</a></div></section>'; return; }
+    EQ.dados = { camp_atividades: v[1].data || [], camp_oportunidades: v[2].data || [], camp_noticias: v[3].data || [], camp_arquivos: v[4].data || [], grupos: v[5].data || [] };
+    eqDesenhar();
+  }).catch(function (e) { $('app').innerHTML = '<p class="vazio">Não foi possível abrir: ' + esc(e.message) + '</p>'; });
+}
+function eqDesenhar() {
+  var e = EQ.p.eu, rk = e.rank, abas = EQ_ABAS.filter(function (a) { return rk >= a[2]; });
+  if (!abas.some(function (a) { return a[0] === EQ.aba; })) EQ.aba = 'resumo';
+  $('app').innerHTML = '<section class="sec"><div class="eq-topo"><div><span class="selo perm">' + esc(e.nivel) + '</span><h2 style="margin:6px 0 2px">Área da equipe</h2><p style="margin:0">' + esc(e.nome || U.perfil.nome_publico) + ' · ' + (e.todas ? 'todas as campanhas' : esc(eqCamps(e.campanhas))) + '</p></div>' +
+    '<a class="btn b-linha b-pq" href="#minha-area">Minha área</a></div><nav class="eq-abas">' + abas.map(function (a) { return '<button class="chip' + (a[0] === EQ.aba ? ' on' : '') + '" data-eqaba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</nav><div id="eq-corpo"></div></section>';
+  document.querySelectorAll('[data-eqaba]').forEach(function (b) { b.onclick = function () { EQ.aba = b.getAttribute('data-eqaba'); history.replaceState(null, '', '#equipe/' + EQ.aba); eqDesenhar(); }; });
+  ({ resumo: eqResumo, inscricoes: eqInscricoes, calendario: function () { eqLista('camp_atividades'); }, oportunidades: function () { eqLista('camp_oportunidades'); }, avisos: function () { eqLista('camp_noticias'); },
+    grupos: eqGrupos, materiais: function () { eqLista('camp_arquivos'); }, moderacao: eqModeracao, acessos: eqAcessos })[EQ.aba]();
+}
+function eqResumo() {
+  var r = EQ.p.resumo, rk = EQ.p.eu.rank, n = function (v, t, aba) { return '<button class="num eq-num" ' + (aba ? 'data-ir="' + aba + '"' : '') + '><div><b>' + Number(v || 0).toLocaleString('pt-BR') + '</b><span>' + t + '</span></div></button>'; };
+  var prox = EQ.dados.camp_atividades.filter(function (a) { return new Date(a.inicio) >= new Date(); }).sort(function (a, b) { return new Date(a.inicio) - new Date(b.inicio); }).slice(0, 5);
+  $('eq-corpo').innerHTML = '<div class="num-g">' + (rk >= 2 ? n(r.inscricoes_novas, 'inscrições novas', 'inscricoes') + n(r.inscricoes, 'inscrições no total', 'inscricoes') : '') + n(r.atividades_futuras, 'atividades agendadas', 'calendario') +
+    n(r.oportunidades_abertas, 'oportunidades abertas', 'oportunidades') + n(r.participantes, 'participantes cadastrados') + (rk >= 2 ? n(r.denuncias_abertas, 'denúncias para analisar', 'moderacao') : '') + n(r.equipe, 'pessoas na equipe') + '</div>' +
+    '<div class="duas" style="margin-top:14px"><div class="card"><h3>Próximas atividades</h3>' + (prox.length ? prox.map(function (a) { return '<p style="margin:6px 0"><b>' + fdata(a.inicio, true) + '</b> · ' + esc(a.nome) + ' <small>(' + esc(eqNomeCamp(a.campanha_id) || 'Geral') + ')</small></p>'; }).join('') : '<p class="vazio">Nada agendado.</p>') + '</div>' +
+    '<div class="card"><h3>Suas campanhas</h3>' + EQ.p.campanhas.map(function (c) { return '<p style="margin:6px 0"><a href="#campanha/' + esc(c.slug) + '">' + esc(c.nome) + '</a> <span class="selo">' + esc(c.status) + '</span>' + (c.publicada ? '' : ' <span class="selo">não publicada</span>') + '</p>'; }).join('') + '</div></div>';
+  document.querySelectorAll('[data-ir]').forEach(function (b) { b.onclick = function () { EQ.aba = b.getAttribute('data-ir'); eqDesenhar(); }; });
+}
+function eqInscricoes() {
+  var f = EQ.filtro, l = EQ.p.inscricoes.filter(function (i) { return (!f.st || i.status === f.st) && (!f.c || (i.campanhas || []).indexOf(f.c) >= 0) && (!f.q || (i.nome + ' ' + i.email + ' ' + (i.cidade || '')).toLowerCase().indexOf(f.q.toLowerCase()) >= 0); });
+  $('eq-corpo').innerHTML = '<div class="card"><div class="eq-filtros"><select id="eqf-st"><option value="">Todas as situações</option>' + EQ_INSC_ST.map(function (s) { return '<option' + (f.st === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
+    '<select id="eqf-c"><option value="">Todas as campanhas</option>' + EQ.p.campanhas.map(function (c) { return '<option value="' + c.id + '"' + (f.c === c.id ? ' selected' : '') + '>' + esc(c.nome.split('|')[0]) + '</option>'; }).join('') + '</select>' +
+    '<input id="eqf-q" placeholder="Buscar nome, e-mail ou cidade" value="' + esc(f.q) + '"><button class="btn b-linha b-pq" id="eq-csv">Baixar planilha (CSV)</button></div><p class="nota">' + l.length + ' inscrição(ões)</p>' +
+    (l.length ? l.map(function (i) { return '<div class="eq-item"><div><b>' + esc(i.nome) + '</b> <span class="selo">' + esc(i.status) + '</span><br><small>' + esc(i.tipo) + ' · ' + esc(eqCamps(i.campanhas)) + ' · ' + fdata(i.criado_em) + '</small><br><small>' + esc(i.email) + (i.cidade ? ' · ' + esc(i.cidade) + '/' + esc(i.uf || '') : '') + (i.organizacao ? ' · ' + esc(i.organizacao) : '') + '</small>' +
+      (i.mensagem ? '<p class="eq-msg">' + esc(i.mensagem) + '</p>' : '') + '</div><button class="btn b-linha b-pq" data-insc="' + i.id + '">Atender</button></div>'; }).join('') : '<p class="vazio">Nenhuma inscrição com esses filtros.</p>') + '</div>';
+  $('eqf-st').onchange = function () { f.st = this.value; eqInscricoes(); }; $('eqf-c').onchange = function () { f.c = this.value; eqInscricoes(); };
+  $('eqf-q').onkeydown = function (e) { if (e.key === 'Enter') { f.q = this.value.trim(); eqInscricoes(); } };
+  $('eq-csv').onclick = function () {
+    var cab = ['Nome', 'E-mail', 'Cidade', 'UF', 'Tipo', 'Campanhas', 'Organização', 'Mensagem', 'Situação', 'Observação interna', 'Data'];
+    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var csv = '﻿' + cab.join(';') + '\n' + l.map(function (i) { return [i.nome, i.email, i.cidade, i.uf, i.tipo, eqCamps(i.campanhas), i.organizacao, i.mensagem, i.status, i.obs_interna, fdata(i.criado_em)].map(q).join(';'); }).join('\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'inscricoes-campanhas.csv'; a.click();
+  };
+  document.querySelectorAll('[data-insc]').forEach(function (b) { b.onclick = function () {
+    var i = EQ.p.inscricoes.filter(function (x) { return x.id === b.getAttribute('data-insc'); })[0];
+    modal('<h3>' + esc(i.nome) + '</h3><p><small>' + esc(i.email) + ' · ' + esc(i.tipo) + '</small></p><label>Situação<select id="ei-st">' + EQ_INSC_ST.map(function (s) { return '<option' + (i.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></label>' +
+      '<label>Observação interna (só a equipe vê)<textarea id="ei-obs" rows="4">' + esc(i.obs_interna || '') + '</textarea></label><div id="ei-res"></div><button class="btn b-roxo" id="ei-ok">Salvar</button>');
+    $('ei-ok').onclick = function () { this.disabled = true; sb.rpc('camp_eq_inscricao', { p_id: i.id, p_status: $('ei-st').value, p_obs: $('ei-obs').value }).then(function (r) {
+      if (r.error) { $('ei-ok').disabled = false; return msg($('ei-res'), 'erro', r.error.message); } i.status = $('ei-st').value; i.obs_interna = $('ei-obs').value; fecharModal(); toast('Inscrição atualizada.'); eqInscricoes(); }); };
+  }; });
+}
+function eqLista(t) {
+  var cfg = EQ_FORMS[t], l = EQ.dados[t], pode = EQ.p.eu.rank >= 2;
+  var tit = function (x) { return x.nome || x.titulo; }, sub = function (x) {
+    if (t === 'camp_atividades') return fdata(x.inicio, true) + ' · ' + x.tipo + ' · ' + x.status;
+    if (t === 'camp_oportunidades') return x.tipo + ' · ' + x.status + (x.vagas ? ' · ' + x.vagas + ' vagas' : '') + (x.prazo ? ' · até ' + fdata(x.prazo) : '');
+    if (t === 'camp_noticias') return fdata(x.criado_em) + (x.fixada ? ' · fixada' : '');
+    return x.tipo + (x.publicado ? '' : ' · só equipe'); };
+  $('eq-corpo').innerHTML = '<div class="card"><div class="titulo-sec"><h3 style="margin:0">' + cfg.tit + 's</h3>' + (pode ? '<button class="btn b-rosa b-pq" id="eq-novo">Adicionar</button>' : '') + '</div>' +
+    (l.length ? l.map(function (x) { var pub = x.publicada !== undefined ? x.publicada : x.publicado; return '<div class="eq-item"><div><b>' + esc(tit(x)) + '</b>' + (pub ? '' : ' <span class="selo">não publicado</span>') + '<br><small>' + esc(sub(x)) + ' · ' + esc(eqNomeCamp(x.campanha_id) || 'Geral') + '</small>' +
+      (t === 'camp_arquivos' && (link(x.url) || x.texto) ? '<p class="eq-msg">' + (link(x.url) ? '<a target="_blank" rel="noopener" href="' + link(x.url) + '">Abrir arquivo</a> ' : '') + (x.texto ? esc(x.texto) : '') + '</p>' : '') +
+      (t !== 'camp_arquivos' && (x.descricao || x.texto) ? '<p class="eq-msg">' + esc(x.descricao || x.texto) + '</p>' : '') + '</div>' + (pode ? '<button class="btn b-linha b-pq" data-ed="' + x.id + '">Editar</button>' : '') + '</div>'; }).join('') : '<p class="vazio">Nada por aqui ainda.</p>') + '</div>';
+  if ($('eq-novo')) $('eq-novo').onclick = function () { eqForm(t, null); };
+  document.querySelectorAll('[data-ed]').forEach(function (b) { b.onclick = function () { eqForm(t, l.filter(function (x) { return x.id === b.getAttribute('data-ed'); })[0]); }; });
+}
+function eqDtLocal(s) { if (!s) return ''; var d = new Date(s); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
+function eqForm(t, x) {
+  var cfg = EQ_FORMS[t], novo = !x; x = x || { publicada: true, publicado: true };
+  var camps = EQ.p.campanhas, campo = function (c) {
+    var k = c[0], v = x[k];
+    if (c[2] === 'b') return '<label class="ck"><input type="checkbox" name="' + k + '"' + (v ? ' checked' : '') + '> ' + c[1] + '</label>';
+    if (Array.isArray(c[2])) return '<label>' + c[1] + '<select name="' + k + '">' + c[2].map(function (o) { return '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>';
+    if (c[2] === 'a') return '<label>' + c[1] + '<textarea name="' + k + '" rows="4">' + esc(v || '') + '</textarea></label>';
+    var tp = { dt: 'datetime-local', d: 'date', n: 'number' }[c[2]] || 'text';
+    return '<label>' + c[1] + '<input name="' + k + '" type="' + tp + '" value="' + esc(c[2] === 'dt' ? eqDtLocal(v) : (v == null ? '' : v)) + '"></label>';
+  };
+  modal('<form id="eq-f"><h3>' + (novo ? 'Novo: ' : 'Editar: ') + cfg.tit + '</h3><label>Campanha<select name="campanha_id">' + (EQ.p.eu.todas ? '<option value="">Geral (todas)</option>' : '') +
+    camps.map(function (c) { return '<option value="' + c.id + '"' + (x.campanha_id === c.id ? ' selected' : '') + '>' + esc(c.nome.split('|')[0]) + '</option>'; }).join('') + '</select></label>' + cfg.campos.map(campo).join('') +
+    '<div id="eq-res"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn b-roxo" type="submit">Salvar</button>' + (!novo && EQ.p.eu.rank >= 3 ? '<button class="btn b-linha" type="button" id="eq-del">Excluir</button>' : '') + '</div></form>');
+  $('eq-f').onsubmit = function (ev) {
+    ev.preventDefault(); var f = this, d = { campanha_id: f.campanha_id.value || null };
+    cfg.campos.forEach(function (c) { var el = f[c[0]]; if (c[2] === 'b') d[c[0]] = el.checked; else if (c[2] === 'dt') d[c[0]] = el.value ? new Date(el.value).toISOString() : null; else if (c[2] === 'n') d[c[0]] = el.value ? Number(el.value) : null; else d[c[0]] = el.value.trim() || null; });
+    var obrig = cfg.campos.filter(function (c) { return /\*/.test(c[1]); }).filter(function (c) { return !d[c[0]]; });
+    if (obrig.length) return msg($('eq-res'), 'erro', 'Preencha: ' + obrig.map(function (c) { return c[1].replace(' *', ''); }).join(', '));
+    ['link', 'url', 'imagem_url'].forEach(function (k) { if (d[k] && !/^https:\/\//i.test(d[k])) d[k] = null; });
+    if (t !== 'camp_arquivos') d.atualizado_em = new Date().toISOString();
+    var q = novo ? sb.from(t).insert(d).select() : sb.from(t).update(d).eq('id', x.id).select();
+    q.then(function (r) { if (r.error) return msg($('eq-res'), 'erro', r.error.message); var nv = r.data[0], l = EQ.dados[t];
+      if (novo) l.unshift(nv); else l[l.indexOf(x)] = nv; fecharModal(); toast('Salvo.'); eqLista(t); });
+  };
+  if ($('eq-del')) $('eq-del').onclick = function () { if (!confirmarDel()) return; sb.from(t).delete().eq('id', x.id).then(function (r) { if (r.error) return msg($('eq-res'), 'erro', r.error.message); EQ.dados[t].splice(EQ.dados[t].indexOf(x), 1); fecharModal(); toast('Excluído.'); eqLista(t); }); };
+}
+function confirmarDel() { var b = $('eq-del'); if (b.getAttribute('data-ok')) return true; b.setAttribute('data-ok', '1'); b.textContent = 'Toque de novo para excluir'; return false; }
+function eqGrupos() {
+  var gs = EQ.dados.grupos; if (!EQ.grupo || !gs.some(function (g) { return g.id === EQ.grupo; })) EQ.grupo = gs[0] && gs[0].id;
+  $('eq-corpo').innerHTML = '<div class="com-g"><aside class="card" style="padding:10px"><div class="nota" style="padding:6px 12px">GRUPOS INTERNOS</div>' + gs.map(function (g) { return '<button class="esp' + (g.id === EQ.grupo ? ' on' : '') + '" data-gr="' + g.id + '">' + esc(g.nome) + '</button>'; }).join('') + '</aside>' +
+    '<div><form class="card" id="gr-f" style="margin-bottom:12px"><textarea name="texto" rows="3" placeholder="Escreva para o grupo: combinados, dúvidas, tarefas, avisos…" maxlength="5000"></textarea><div id="gr-res"></div><button class="btn b-rosa b-pq">Publicar no grupo</button></form><div id="gr-lista"><p class="carregando">Carregando…</p></div></div></div>';
+  document.querySelectorAll('[data-gr]').forEach(function (b) { b.onclick = function () { EQ.grupo = b.getAttribute('data-gr'); eqGrupos(); }; });
+  var listar = function () { sb.from('camp_posts').select('*').eq('espaco_id', EQ.grupo).order('criado_em', { ascending: false }).limit(60).then(function (r) {
+    $('gr-lista').innerHTML = (r.data || []).length ? r.data.map(function (x) { return '<article class="card post" style="margin-bottom:10px"><div class="post-top"><div class="av of">' + esc((x.autor_nome || '?').charAt(0)) + '</div><div><b>' + esc(x.autor_nome || '') + '</b><small>' + quando(x.criado_em) + '</small></div></div><div class="txt">' + esc(x.texto) + '</div>' +
+      '<div class="acoes"><a class="acao" href="#comunidade/post/' + x.id + '" onclick="EQ.voltar=1">' + ic('conversa') + (x.n_coment || 0) + ' comentário(s)</a></div></article>'; }).join('') : '<p class="vazio">Nenhuma mensagem no grupo ainda.</p>'; }); };
+  $('gr-f').onsubmit = function (e) { e.preventDefault(); var t = this.texto.value.trim(); if (t.length < 2) return; var bt = this.querySelector('button'); bt.disabled = true;
+    sb.from('camp_posts').insert({ espaco_id: EQ.grupo, texto: t }).then(function (r) { bt.disabled = false; if (r.error) return msg($('gr-res'), 'erro', r.error.message); $('gr-f').texto.value = ''; $('gr-res').innerHTML = ''; listar(); }); };
+  if (EQ.grupo) listar(); else $('gr-lista').innerHTML = '<p class="vazio">Nenhum grupo disponível.</p>';
+}
+function eqModeracao() {
+  var l = EQ.p.denuncias;
+  $('eq-corpo').innerHTML = '<div class="card"><h3>Denúncias para analisar</h3>' + (l.length ? l.map(function (d) { return '<div class="eq-item"><div><small>' + fdata(d.criado_em, true) + ' · ' + (d.comentario_id ? 'comentário' : 'publicação') + ' de <b>' + esc(d.autor || '') + '</b></small><p class="eq-msg">' + esc(d.texto || '(conteúdo já removido)') + '</p><small><b>Motivo:</b> ' + esc(d.motivo) + '</small></div>' +
+    '<div style="display:grid;gap:6px"><button class="btn b-roxo b-pq" data-mod="oculto|' + d.id + '">Ocultar</button><button class="btn b-linha b-pq" data-mod="publicado|' + d.id + '">Manter</button></div></div>'; }).join('') : '<p class="vazio">Nenhuma denúncia aberta. A comunidade está tranquila.</p>') + '</div>';
+  document.querySelectorAll('[data-mod]').forEach(function (b) { b.onclick = function () {
+    var p = b.getAttribute('data-mod').split('|'), d = l.filter(function (x) { return x.id === p[1]; })[0];
+    sb.rpc('camp_eq_moderar', { p_tipo: d.comentario_id ? 'comentario' : 'post', p_id: d.comentario_id || d.post_id, p_status: p[0], p_denuncia: d.id, p_decisao: p[0] === 'oculto' ? 'Conteúdo ocultado pela equipe' : 'Conteúdo mantido' }).then(function (r) {
+      if (r.error) return toast(r.error.message); l.splice(l.indexOf(d), 1); toast(p[0] === 'oculto' ? 'Conteúdo ocultado.' : 'Denúncia encerrada.'); eqModeracao(); }); }; });
+}
+function eqAcessos() {
+  var rk = EQ.p.eu.rank, l = EQ.p.equipe, niveis = EQ_NIVEIS.filter(function (n) { return rk === 4 || n[2] < 3; }).slice().reverse();
+  var nomeNivel = function (p) { var n = EQ_NIVEIS.filter(function (x) { return x[0] === p; })[0]; return n ? n[1] : p; };
+  $('eq-corpo').innerHTML = '<div class="duas"><form class="card" id="ac-f"><h3>Liberar acesso</h3><p class="nota">A pessoa entra no portal com este e-mail (código de 6 números) e passa a ver a Área da equipe.</p>' +
+    '<label>E-mail *<input name="email" type="email" required></label><label>Nome<input name="nome" maxlength="80"></label><label>Nível<select name="perfil">' + niveis.map(function (n) { return '<option value="' + n[0] + '">' + n[1] + '</option>'; }).join('') + '</select></label>' +
+    '<div class="nota" style="margin:6px 0">Campanhas' + (rk === 4 ? ' (nenhuma marcada = todas)' : ' *') + '</div><div class="chips">' + EQ.p.campanhas.map(function (c) { return '<label class="chip"><input type="checkbox" name="camp" value="' + c.id + '"> ' + esc(c.nome.split('|')[0]) + '</label>'; }).join('') + '</div>' +
+    '<label class="ck"><input type="checkbox" name="ativo" checked> Acesso ativo</label><div id="ac-res"></div><button class="btn b-roxo">Salvar acesso</button></form>' +
+    '<div class="card"><h3>Equipe com acesso</h3>' + (l.length ? l.map(function (q) { return '<div class="eq-item"><div><b>' + esc(q.nome || q.email) + '</b> <span class="selo' + (q.ativo ? ' ativa' : '') + '">' + (q.ativo ? 'ativo' : 'inativo') + '</span><br><small>' + esc(q.email) + ' · ' + esc(nomeNivel(q.perfil)) + ' · ' + esc((q.campanhas || []).length ? eqCamps(q.campanhas) : 'todas') + '</small></div>' +
+      (rk === 4 || EQ_NIVEIS.some(function (n) { return n[0] === q.perfil && n[2] < 3; }) ? '<button class="btn b-linha b-pq" data-ac="' + esc(q.email) + '|' + esc(q.perfil) + '">Editar</button>' : '') + '</div>'; }).join('') : '<p class="vazio">Ninguém ainda.</p>') + '</div></div>';
+  var f = $('ac-f');
+  document.querySelectorAll('[data-ac]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-ac').split('|'), q = l.filter(function (x) { return x.email === k[0] && x.perfil === k[1]; })[0];
+    f.email.value = q.email; f.nome.value = q.nome || ''; f.perfil.value = q.perfil; f.ativo.checked = q.ativo; f.querySelectorAll('[name=camp]').forEach(function (c) { c.checked = (q.campanhas || []).indexOf(c.value) >= 0; }); f.scrollIntoView({ behavior: 'smooth' }); }; });
+  f.onsubmit = function (e) { e.preventDefault(); var cs = [].slice.call(f.querySelectorAll('[name=camp]:checked')).map(function (c) { return c.value; });
+    sb.rpc('camp_eq_acesso', { p_email: f.email.value, p_nome: f.nome.value, p_perfil: f.perfil.value, p_campanhas: cs, p_ativo: f.ativo.checked }).then(function (r) {
+      if (r.error) return msg($('ac-res'), 'erro', r.error.message);
+      sb.rpc('camp_eq_painel').then(function (p) { EQ.p = p.data; toast('Acesso salvo.'); eqAcessos(); }); }); };
+}
+ROTAS.equipe = telaEquipe;
 
 </script>
 </body>
